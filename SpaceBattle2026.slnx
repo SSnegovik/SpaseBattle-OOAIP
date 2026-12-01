@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpaceBattle2026.Core/SpaceBattle2026.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpaceBattle2026.Tests/SpaceBattle2026.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/SpaceBattle2026.Generators/SpaceBattle2026.Generators.csproj" />
+  </Folder>
+</Solution>
