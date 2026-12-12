@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/SpaceBattle2026.Core/SpaceBattle2026.Core.csproj" />
+    <Project Path="src/SpaceBattle2026.Server/SpaceBattle2026.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SpaceBattle2026.Tests/SpaceBattle2026.Tests.csproj" />
