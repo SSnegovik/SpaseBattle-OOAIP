@@ -1,0 +1,2 @@
+        scope.Resolve<global::SpaceBattle2026.Core.ICommand>("Ioc.Register", "Commands.{{CommandName}}",
+            (global::SpaceBattle2026.Core.MatchScope.Factory)((active, args) => new {{CommandType}}({{ConstructorArguments}}))).Execute();

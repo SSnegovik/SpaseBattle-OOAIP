@@ -1,0 +1,2 @@
+        scope.Resolve<global::SpaceBattle2026.Core.ICommand>("Ioc.Register", "{{ContractName}}.AdapterFactory",
+            (global::SpaceBattle2026.Core.MatchScope.Factory)((active, _) => new global::{{Namespace}}.{{Stem}}AdapterFactory(active))).Execute();

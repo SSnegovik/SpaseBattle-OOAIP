@@ -1,0 +1,3 @@
+        var {{VariableName}} = new {{StrategyType}}();
+        scope.Resolve<global::SpaceBattle2026.Core.ICommand>("Ioc.Register", "{{Key}}",
+            (global::SpaceBattle2026.Core.MatchScope.Factory)((_, args) => {{VariableName}}.Resolve((global::SpaceBattle2026.Core.IGameItem)args[0]))).Execute();
