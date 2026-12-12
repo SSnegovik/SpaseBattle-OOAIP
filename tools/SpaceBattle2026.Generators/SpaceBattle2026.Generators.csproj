@@ -12,4 +12,9 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\*.txt" />
+    <InternalsVisibleTo Include="SpaceBattle2026.Tests" />
+  </ItemGroup>
 </Project>

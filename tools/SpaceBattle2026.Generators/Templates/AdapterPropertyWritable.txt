@@ -1,0 +1,5 @@
+    public {{Type}} {{PropertyName}}
+    {
+        get => scope.Resolve<{{Type}}>("{{Key}}", item);
+        set => scope.Resolve<global::SpaceBattle2026.Core.ICommand>("{{Key}}.Set", item, value).Execute();
+    }
