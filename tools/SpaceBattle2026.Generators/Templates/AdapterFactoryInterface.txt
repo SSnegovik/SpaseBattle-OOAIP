@@ -1,0 +1,5 @@
+internal interface {{FactoryInterfaceName}}
+{
+    {{ContractType}} Create(global::SpaceBattle2026.Core.IGameItem item);
+}
+
