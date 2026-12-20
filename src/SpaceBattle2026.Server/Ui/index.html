@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpaceBattle2026 — трансляция</title>
+<link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">◆</span> SpaceBattle2026</div>
+  <div class="subtitle">Трансляция боёв</div>
+</header>
+<main class="layout">
+  <aside class="panel battles">
+    <h2>Бои</h2>
+    <ul id="battle-list" class="battle-list"></ul>
+    <p id="no-battles" class="hint hidden">Пока нет доступных боёв.</p>
+  </aside>
+  <section class="panel arena">
+    <div class="arena-head">
+      <div><span class="label">Бой</span> <strong id="battle-id">—</strong></div>
+      <div><span class="label">Шаг</span> <strong id="step">—</strong></div>
+      <div><span class="label">Статус</span> <strong id="status">—</strong></div>
+      <div><span class="label">Победитель</span> <strong id="winner">—</strong></div>
+    </div>
+    <div class="canvas-wrap"><canvas id="field" width="640" height="640"></canvas></div>
+    <div class="legend">
+      <span><i class="dot p1"></i> Игрок 1</span>
+      <span><i class="dot p2"></i> Игрок 2</span>
+      <span><i class="dot missile"></i> Снаряд</span>
+      <span><i class="dot meteorite"></i> Метеорит</span>
+    </div>
+  </section>
+  <aside class="panel details">
+    <h2>Участники</h2>
+    <div id="players" class="players"></div>
+    <h2>Поток</h2>
+    <p id="stream-state" class="hint">Подключение…</p>
+  </aside>
+</main>
+<script src="/ui/app.js"></script>
+</body>
+</html>

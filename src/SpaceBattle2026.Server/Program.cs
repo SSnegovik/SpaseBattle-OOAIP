@@ -47,6 +47,7 @@ public static class Program
         var server = app.Services.GetRequiredService<BattleServer>();
         app.MapStreams(server);
         app.MapBattleWebSockets(server);
+        app.MapUi();
 
         var lifecycle = app.Services.GetServices<IHostedService>().OfType<ServerLifecycle>().Single();
         app.Lifetime.ApplicationStopping.Register(lifecycle.BeginShutdown);
