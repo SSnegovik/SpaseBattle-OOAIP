@@ -574,7 +574,8 @@ public class MatchmakingAndServerTests
 
         private sealed class StubSession(Action onDispose) : IPlayerProgramHandle
         {
-            public IReadOnlyList<CombatOrder> DecideOrders(int playerId, CombatSnapshot snapshot) => [];
+            public IReadOnlyList<CombatOrder> DecideOrders(int playerId, CombatSnapshot snapshot) =>
+                [CombatOrder.Move(playerId, 10)];
             public void Dispose() => onDispose();
         }
     }

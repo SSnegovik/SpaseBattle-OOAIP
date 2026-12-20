@@ -64,6 +64,9 @@ public sealed partial class GameServer
         if (orders is null)
             return ["Program returned null instead of an order list."];
 
+        if (orders.Count == 0)
+            return ["Program returned an empty order list."];
+
         foreach (var order in orders)
         {
             if (order.PlayerId != 1 || order.VesselId != 10)
@@ -116,7 +119,7 @@ public sealed partial class GameServer
         int player2VersionId)
     {
         var matchId = matchSequence++;
-        var config = ruleSet.CreateBattleConfig(player1Id, player2Id);
+        var config = SnapshotSettings(ruleSet.CreateBattleConfig(player1Id, player2Id));
         var host = new BattleHost(
             matchId,
             ruleSet.Id,
@@ -129,6 +132,18 @@ public sealed partial class GameServer
         matches.Add(matchId, host);
         return host;
     }
+
+    private static CombatSettings SnapshotSettings(CombatSettings source) => source with
+    {
+        InitialVessels = source.InitialVessels.ToArray(),
+        AsteroidSeeds = source.AsteroidSeeds.ToArray(),
+        RuleConfigs = source.RuleConfigs is null
+            ? null
+            : new Dictionary<string, string>(source.RuleConfigs, StringComparer.Ordinal),
+        CollisionStrategies = source.CollisionStrategies is null
+            ? null
+            : new Dictionary<string, Func<IReadOnlyList<Vessel>, ICommand>>(source.CollisionStrategies, StringComparer.Ordinal)
+    };
 
     private static void SubmitProgramOrders(
         BattleHost host,
@@ -155,7 +170,15 @@ public sealed partial class GameServer
         }
 
         foreach (var order in orders)
+        {
+            if (order.PlayerId != playerId)
+            {
+                host.RejectedOrders++;
+                continue;
+            }
+
             match.Submit(order);
+        }
     }
 
     private static void NotifyObservers(BattleHost host, int previousEventCount)
@@ -171,7 +194,25 @@ public sealed partial class GameServer
 
         var update = new SpectateUpdate(host.MatchId, match.GetSnapshot(), freshEvents.ToArray());
         foreach (var listener in listeners)
-            listener.OnUpdate(update);
+        {
+            if (!listener.Active)
+                continue;
+
+            try
+            {
+                listener.Observer.OnUpdate(update);
+            }
+            catch
+            {
+                // Delivery failure must not cancel the battle result or other subscribers.
+            }
+        }
+    }
+
+    private sealed class ObserverEntry(ISpectator observer)
+    {
+        public ISpectator Observer { get; } = observer;
+        public bool Active { get; set; } = true;
     }
 
     private sealed class PlayerRecord
@@ -278,7 +319,7 @@ public sealed partial class GameServer
         public Combat? Combat { get; private set; }
         public IPlayerProgramHandle? Player1Session { get; private set; }
         public IPlayerProgramHandle? Player2Session { get; private set; }
-        public List<ISpectator> Observers { get; } = [];
+        public List<ObserverEntry> Observers { get; } = [];
         public int ExecutedOrders { get; set; }
         public int RejectedOrders { get; set; }
 

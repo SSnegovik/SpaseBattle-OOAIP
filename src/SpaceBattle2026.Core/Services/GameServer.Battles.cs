@@ -8,6 +8,8 @@ public sealed partial class GameServer
         if (host.State != MatchState.Assigned)
             throw new InvalidOperationException("Combat has already been started.");
 
+        var combat = new Combat(host.PinnedConfig);
+
         var first = programRunner.Launch(host.Player1Version.Language, host.Player1Version.SourceCode);
         if (!first.Succeeded)
             throw LaunchFailure(1, first.Errors);
@@ -19,7 +21,6 @@ public sealed partial class GameServer
             throw LaunchFailure(2, second.Errors);
         }
 
-        var combat = new Combat(host.PinnedConfig);
         host.Start(combat, first.Session!, second.Session!);
         return combat.GetSnapshot();
     }
@@ -31,8 +32,13 @@ public sealed partial class GameServer
         if (host.Combat is null)
             throw new InvalidOperationException("Combat must be started before observing.");
 
-        host.Observers.Add(observer);
-        return new SpectateSubscription(matchId, host.Combat.GetSnapshot(), () => host.Observers.Remove(observer));
+        var entry = new ObserverEntry(observer);
+        host.Observers.Add(entry);
+        return new SpectateSubscription(matchId, host.Combat.GetSnapshot(), () =>
+        {
+            entry.Active = false;
+            host.Observers.Remove(entry);
+        });
     }
 
     public StepResult ExecuteCombatTurn(int matchId)
@@ -50,11 +56,11 @@ public sealed partial class GameServer
         DrainOrderQueue(host, combat);
 
         var result = combat.AdvanceStep();
-        NotifyObservers(host, eventCursor);
 
         if (combat.Status != CombatStatus.InProgress)
             CompleteBattle(matchId);
 
+        NotifyObservers(host, eventCursor);
         return result;
     }
 

@@ -103,13 +103,13 @@ public sealed partial class GameServer
         if (!proposal.Player1Accepted || !proposal.Player2Accepted)
             return new ProposalDecision(proposal.ToModel(), null);
 
-        proposal.Status = ProposalStatus.Accepted;
         var assigned = AssignBattle(
             proposal.RuleSet,
             proposal.Player1Id,
             proposal.Player1VersionId,
             proposal.Player2Id,
             proposal.Player2VersionId);
+        proposal.Status = ProposalStatus.Accepted;
         return new ProposalDecision(proposal.ToModel(), assigned.ToInfo());
     }
 
