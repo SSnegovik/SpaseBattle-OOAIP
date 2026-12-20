@@ -128,8 +128,112 @@ canvas { display: block; max-width: 100%; height: auto; border-radius: 8px; }
 .player-card.p2 { border-left: 3px solid var(--p2); }
 
 .hint { color: var(--muted); margin: 0; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; }
+}
+
+.user-bar { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.user-name { font-weight: 600; }
+.pill { border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; color: var(--muted); font-size: 12px; }
+
+.auth { display: flex; justify-content: center; padding: 48px 20px; }
+.auth-card { width: 100%; max-width: 420px; }
+
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.tab {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font: inherit;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.tab:hover { color: var(--text); border-color: var(--p1); }
+.tab.active { color: var(--text); border-color: var(--p1); background: rgba(90, 210, 255, 0.1); }
+
+.nav-tabs { padding: 16px 28px 0; }
+
+.field { display: grid; gap: 6px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+
+input, select, textarea, button {
+  font: inherit;
+  color: var(--text);
+  background: #0b1324;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+input:focus, select:focus, textarea:focus { outline: 1px solid var(--p1); border-color: var(--p1); }
+
+button {
+  background: linear-gradient(180deg, #1c66d6, #154eb0);
+  border-color: #2a76e6;
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.55; cursor: progress; }
+button.ghost { background: transparent; border-color: var(--line); color: var(--muted); font-weight: 500; }
+button.ghost:hover { color: var(--text); border-color: var(--p1); }
+
+textarea { width: 100%; min-height: 300px; resize: vertical; font: 12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; color: #cfe3ff; }
+
+code { font: 12px ui-monospace, Consolas, monospace; color: #9fd1ff; }
+
+.error { color: #ff8f8f; margin: 10px 0 0; }
+.success { color: var(--ok); }
+
+.grid-2 { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.2fr); gap: 16px; align-items: start; }
+.layout .tab-body { padding: 0 28px 28px; display: grid; gap: 16px; }
+.layout .tab-body.hidden { display: none !important; }
+
+.scenario-list { display: grid; gap: 10px; margin-bottom: 14px; }
+.scenario-card {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  background: #0c1528;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-weight: 400;
+}
+.scenario-card:hover { border-color: var(--p1); }
+.scenario-card.active { border-color: var(--p1); background: rgba(90, 210, 255, 0.08); }
+.scenario-card strong { font-size: 15px; }
+.scenario-card span { color: var(--muted); font-size: 12.5px; }
+
+.program-list { display: grid; gap: 8px; }
+.program-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.program-row .reasons { color: #ffb3b3; font-size: 12px; margin-top: 4px; }
+
+.badge.Admitted { color: var(--ok); border-color: rgba(91, 228, 155, 0.5); }
+.badge.Rejected { color: #ff8f8f; border-color: rgba(255, 143, 143, 0.5); }
+
+.table-row {
+  display: grid;
+  grid-template-columns: 46px 1fr 70px 90px;
+  gap: 8px;
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(34, 52, 90, 0.6);
+  font-size: 13.5px;
+}
+.table-row.head { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; }
+
+.history-row { padding: 9px 0; border-bottom: 1px solid rgba(34, 52, 90, 0.6); color: var(--muted); font-size: 13px; }
+
+.result-summary { margin-bottom: 12px; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat strong { font-size: 18px; }
+
+@media (max-width: 1100px) {
+  .grid-2 { grid-template-columns: 1fr; }
 }

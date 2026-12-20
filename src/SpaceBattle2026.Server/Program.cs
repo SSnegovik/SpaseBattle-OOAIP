@@ -20,6 +20,7 @@ public static class Program
         builder.WebHost.UseUrls(options.Url);
         builder.Services.AddSingleton(_ => new BattleServer(options.WorkerCount, options.CommandQuantum,
             options.InboxCapacity, options.GameQueueCapacity, options.QuantumMilliseconds));
+        builder.Services.AddSingleton(_ => new ArenaService());
         builder.Services.AddHostedService(services => new ServerLifecycle(services.GetRequiredService<BattleServer>(), options));
 
         var app = builder.Build();
@@ -47,6 +48,7 @@ public static class Program
         var server = app.Services.GetRequiredService<BattleServer>();
         app.MapStreams(server);
         app.MapBattleWebSockets(server);
+        app.MapArena(app.Services.GetRequiredService<ArenaService>());
         app.MapUi();
 
         var lifecycle = app.Services.GetServices<IHostedService>().OfType<ServerLifecycle>().Single();
