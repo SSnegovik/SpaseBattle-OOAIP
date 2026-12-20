@@ -76,7 +76,8 @@ public sealed partial class Combat
                     Cell = cell,
                     Targets = vesselsById.Values
                         .Where(ship => ship.IsActive
-                            && ship.Position == cell
+                            && (ship.Position == cell
+                                || (movedFrom.TryGetValue(ship.Id, out var previous) && previous == cell))
                             && (settings.AllowFriendlyFire || ship.PlayerId != missile.OwnerPlayerId))
                         .ToArray()
                 })

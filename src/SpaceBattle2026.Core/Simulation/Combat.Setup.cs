@@ -13,7 +13,9 @@ public sealed partial class Combat
 
     private ICommand MoveOrder(MatchScope active, Vessel ship) => new ActionCommand(() =>
     {
+        var before = ship.Position;
         active.Resolve<ICommand>("Movement", ship.Item).Execute();
+        movedFrom[ship.Id] = before;
         EmitEvent(new CombatEvent(CombatEventKind.ShipPositionChanged, ship.PlayerId, ship.Id, Position: ship.Position));
     });
 

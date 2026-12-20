@@ -44,10 +44,28 @@ public sealed class ArenaService
         {
             public IReadOnlyList<CombatOrder> DecideOrders(int playerId, CombatSnapshot snapshot)
             {
-                var ship = snapshot.Vessels.Where(v => v.PlayerId == playerId && v.IsActive).OrderBy(v => v.VesselId).First();
-                return snapshot.Step < 2
-                    ? [CombatOrder.Move(playerId, ship.VesselId)]
-                    : [CombatOrder.Fire(playerId, ship.VesselId)];
+                var ship = snapshot.Vessels
+                    .Where(v => v.PlayerId == playerId && v.IsActive)
+                    .OrderBy(v => v.VesselId)
+                    .First();
+                var target = snapshot.Vessels
+                    .Where(v => v.PlayerId != playerId && v.IsActive)
+                    .OrderBy(v => System.Math.Abs(v.Position.X - ship.Position.X) + System.Math.Abs(v.Position.Y - ship.Position.Y))
+                    .FirstOrDefault();
+                if (target is null)
+                    return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];
+                var dx = target.Position.X - ship.Position.X;
+                var dy = target.Position.Y - ship.Position.Y;
+                var horizontal = ship.Velocity.X != 0;
+                var along = horizontal ? dx : dy;
+                var across = horizontal ? dy : dx;
+                var speed = horizontal ? ship.Velocity.X : ship.Velocity.Y;
+                var toward = along != 0 && System.Math.Sign(along) == System.Math.Sign(speed);
+                if (!toward)
+                    return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];
+                if (across == 0 && ship.Missiles > 0)
+                    return [CombatOrder.Fire(playerId, ship.VesselId)];
+                return [CombatOrder.Move(playerId, ship.VesselId)];
             }
         }
         """;
@@ -80,51 +98,51 @@ public sealed class ArenaService
         this.maxTurns = maxTurns;
         scenarios =
         [
-            (new ArenaScenario("duel", "Дуэль", "Поле 6×6, два корабля напротив друг друга, три хода топлива и два выстрела. Побеждает первый точный выстрел."),
+            (new ArenaScenario("duel", "Дуэль", "Стандартное поле 16×16, два корабля напротив друг друга, три хода топлива и два выстрела. Побеждает первый точный выстрел."),
                 new RuleSet("duel", "Дуэль", (first, second) => new CombatSettings
                 {
-                    Width = 6,
-                    Height = 6,
+                    Width = 16,
+                    Height = 16,
                     VesselSpeed = 1,
                     MissileSpeed = 2,
                     MovementFuelCost = 1,
                     MissileAmmoCost = 1,
                     InitialVessels =
                     [
-                        new VesselSeed(10, first, new(1, 2), 0d, Fuel: 3, Missiles: 2),
-                        new VesselSeed(20, second, new(5, 2), Math.PI, Fuel: 3, Missiles: 1)
+                        new VesselSeed(10, first, new(2, 2), 0d, Fuel: 20, Missiles: 2),
+                        new VesselSeed(20, second, new(14, 13), Math.PI, Fuel: 20, Missiles: 1)
                     ]
                 })),
-            (new ArenaScenario("meteors", "Метеоритный пояс", "Поле 8×8 с летящими метеоритами: уклоняйтесь, стреляйте и не стойте на пути камней."),
+            (new ArenaScenario("meteors", "Метеоритный пояс", "Стандартное поле 16×16 с летящими метеоритами: уклоняйтесь, стреляйте и не стойте на пути камней."),
                 new RuleSet("meteors", "Метеоритный пояс", (first, second) => new CombatSettings
                 {
-                    Width = 8,
-                    Height = 8,
+                    Width = 16,
+                    Height = 16,
                     VesselSpeed = 1,
                     MissileSpeed = 2,
                     MovementFuelCost = 1,
                     MissileAmmoCost = 1,
                     AsteroidSpawnPeriod = 3,
-                    AsteroidSeeds = [new(new(3, 0), Math.PI / 2), new(new(6, 7), -Math.PI / 2)],
+                    AsteroidSeeds = [new(new(8, 0), Math.PI / 2), new(new(3, 15), -Math.PI / 2)],
                     InitialVessels =
                     [
-                        new VesselSeed(10, first, new(1, 1), 0d, Fuel: 6, Missiles: 3),
-                        new VesselSeed(20, second, new(6, 6), Math.PI, Fuel: 6, Missiles: 3)
+                        new VesselSeed(10, first, new(2, 2), 0d, Fuel: 20, Missiles: 3),
+                        new VesselSeed(20, second, new(14, 13), Math.PI, Fuel: 20, Missiles: 3)
                     ]
                 })),
-            (new ArenaScenario("arena", "Арена с форой", "Открытая арена 8×8. Рейтинг соперника выше, поэтому бой назначается только после согласия обеих сторон."),
+            (new ArenaScenario("arena", "Арена с форой", "Открытая арена 16×16. Рейтинг соперника выше, поэтому бой назначается только после согласия обеих сторон."),
                 new RuleSet("arena", "Арена с форой", (first, second) => new CombatSettings
                 {
-                    Width = 8,
-                    Height = 8,
+                    Width = 16,
+                    Height = 16,
                     VesselSpeed = 1,
                     MissileSpeed = 2,
                     MovementFuelCost = 1,
                     MissileAmmoCost = 1,
                     InitialVessels =
                     [
-                        new VesselSeed(10, first, new(1, 3), 0d, Fuel: 4, Missiles: 2),
-                        new VesselSeed(20, second, new(7, 3), Math.PI, Fuel: 4, Missiles: 1)
+                        new VesselSeed(10, first, new(2, 2), 0d, Fuel: 20, Missiles: 2),
+                        new VesselSeed(20, second, new(14, 13), Math.PI, Fuel: 20, Missiles: 1)
                     ]
                 }, AllowDeclineOnRatingGap: true, MaxRatingGapRatio: 0.2))
         ];
