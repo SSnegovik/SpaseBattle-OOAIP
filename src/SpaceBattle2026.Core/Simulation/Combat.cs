@@ -49,7 +49,7 @@ public sealed partial class Combat
     public CombatStatus Status { get; private set; } = CombatStatus.InProgress;
     public int? WinnerPlayerId { get; private set; }
     public int Step => turnNumber;
-    public IReadOnlyList<CombatEvent> Events => eventLog;
+    public IReadOnlyList<CombatEvent> Events => eventLog.AsReadOnly();
     public event Action<CombatEvent>? EventRecorded;
 
     public Vessel AddShip(int shipId, int playerId, IntVector position, IntVector velocity, int fuel)
@@ -62,15 +62,22 @@ public sealed partial class Combat
         return ship;
     }
 
-    public CombatSnapshot GetSnapshot() => new(
-        settings.Width,
-        settings.Height,
-        turnNumber,
-        Status,
-        WinnerPlayerId,
-        vesselsById.Values.Select(ship => ship.ToSnapshot()).ToArray(),
-        projectiles.Select(missile => missile.ToSnapshot()).ToArray(),
-        rocks.Select(meteorite => meteorite.ToSnapshot()).ToArray());
+    public CombatSnapshot GetSnapshot()
+    {
+        var vesselViews = Array.AsReadOnly(vesselsById.Values.Select(ship => ship.ToSnapshot()).ToArray());
+        var missileViews = Array.AsReadOnly(projectiles.Select(missile => missile.ToSnapshot()).ToArray());
+        var rockViews = Array.AsReadOnly(rocks.Select(meteorite => meteorite.ToSnapshot()).ToArray());
+
+        return new CombatSnapshot(
+            settings.Width,
+            settings.Height,
+            turnNumber,
+            Status,
+            WinnerPlayerId,
+            vesselViews,
+            missileViews,
+            rockViews);
+    }
 
     public void Submit(MovementOrder order) => Submit(CombatOrder.Move(order.PlayerId, order.VesselId));
 

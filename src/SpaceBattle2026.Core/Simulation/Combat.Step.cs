@@ -8,19 +8,27 @@ public sealed partial class Combat
         foreach (var rock in rocks.AsEnumerable().Reverse())
         {
             var trail = WalkCells(rock.Position, rock.Velocity).ToArray();
+            var moved = true;
             try
             {
                 resolver.Resolve<ICommand>("StraightMove", rock.Item).Execute();
             }
             catch (OutsideBattlefieldException)
             {
-                lost.Add(rock.Id);
-                continue;
+                moved = false;
             }
 
-            EmitEvent(new CombatEvent(CombatEventKind.MeteoriteMoved, ObjectId: rock.Id, Position: rock.Position));
+            if (moved)
+                EmitEvent(new CombatEvent(CombatEventKind.MeteoriteMoved, ObjectId: rock.Id, Position: rock.Position));
+
             foreach (var cell in trail)
-                ApplyRockHit(rock.Id, cell);
+            {
+                if (arena.Contains(cell.X, cell.Y))
+                    ApplyRockHit(rock.Id, cell);
+            }
+
+            if (!moved)
+                lost.Add(rock.Id);
         }
 
         if (lost.Count > 0)
