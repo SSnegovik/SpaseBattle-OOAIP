@@ -1,0 +1,3 @@
+        scope.Resolve<global::SpaceBattle2026.Core.ICommand>("Ioc.Register", "{{Key}}.Set",
+            (global::SpaceBattle2026.Core.MatchScope.Factory)((_, args) =>
+                new global::SpaceBattle2026.Core.ActionCommand(() => ((global::SpaceBattle2026.Core.IGameItem)args[0]).SetValue("{{PropertyName}}", args[1])))).Execute();
