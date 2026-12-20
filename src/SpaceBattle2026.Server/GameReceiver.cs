@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using SpaceBattle2026.Core;
 
@@ -11,6 +12,7 @@ internal sealed class GameReceiver
     private readonly int queueCapacity;
     private readonly GameCommandQueue queue = new();
     private readonly Dictionary<int, ChannelWriter<IServerMessage>> clients = new();
+    private readonly ConcurrentDictionary<ChannelWriter<IServerMessage>, byte> viewers = new();
     private readonly List<AgentOrders> pending = [];
     private readonly Dictionary<(int PlayerId, Guid MessageId), AgentOrders> receipts = new();
     private GameSnapshot current;
@@ -40,6 +42,30 @@ internal sealed class GameReceiver
         clients[playerId] = output;
         return output.TryWrite(current);
     }
+
+    internal bool ConnectViewer(ChannelWriter<IServerMessage> output)
+    {
+        if (failure is not null)
+            return false;
+
+        viewers.TryAdd(output, 0);
+        if (output.TryWrite(current))
+            return true;
+
+        viewers.TryRemove(output, out _);
+        return false;
+    }
+
+    internal void DisconnectViewer(ChannelWriter<IServerMessage> output)
+    {
+        viewers.TryRemove(output, out _);
+        output.TryComplete();
+    }
+
+    internal StreamInfo Describe() =>
+        new(gameId, current.Step, current.Snapshot.Status.ToString(), players[0], players[1], current.Snapshot.WinnerPlayerId);
+
+    internal StreamView View() => new(Describe(), current.Snapshot);
 
     internal OrdersReceipt Receive(AgentOrders message, ServerThread worker)
     {
@@ -129,6 +155,10 @@ internal sealed class GameReceiver
             output.TryComplete();
 
         clients.Clear();
+        foreach (var viewer in viewers.Keys)
+            viewer.TryComplete();
+
+        viewers.Clear();
     }
 
     internal GameCheckpoint CaptureCheckpoint()
@@ -166,6 +196,15 @@ internal sealed class GameReceiver
         {
             if (!output.TryWrite(current))
                 output.TryComplete();
+        }
+
+        foreach (var viewer in viewers.Keys)
+        {
+            if (viewer.TryWrite(current))
+                continue;
+
+            viewers.TryRemove(viewer, out _);
+            viewer.TryComplete();
         }
     }
 }

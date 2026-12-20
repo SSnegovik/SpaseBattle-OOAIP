@@ -14,7 +14,7 @@ public static class BattleWebSocket
 {
     private const int MaxMessageBytes = 16 * 1024;
     private const int MaxOrders = 64;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
@@ -76,7 +76,7 @@ public static class BattleWebSocket
         await IgnoreDisconnectAsync(() => socket.CloseOutputAsync(closeStatus, null, context.RequestAborted));
     }
 
-    private static async Task IgnoreDisconnectAsync(Func<Task> operation)
+    internal static async Task IgnoreDisconnectAsync(Func<Task> operation)
     {
         try
         {

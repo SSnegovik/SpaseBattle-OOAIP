@@ -44,7 +44,9 @@ public static class Program
         });
         app.UseWebSockets();
         app.MapGet("/health", () => Results.Ok());
-        app.MapBattleWebSockets(app.Services.GetRequiredService<BattleServer>());
+        var server = app.Services.GetRequiredService<BattleServer>();
+        app.MapStreams(server);
+        app.MapBattleWebSockets(server);
 
         var lifecycle = app.Services.GetServices<IHostedService>().OfType<ServerLifecycle>().Single();
         app.Lifetime.ApplicationStopping.Register(lifecycle.BeginShutdown);
