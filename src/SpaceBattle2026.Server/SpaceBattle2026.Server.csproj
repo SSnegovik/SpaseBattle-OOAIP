@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../SpaceBattle2026.Core/SpaceBattle2026.Core.csproj" />
     <Content Update="server.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Ui/*" />
     <InternalsVisibleTo Include="SpaceBattle2026.Tests" />
   </ItemGroup>
 

@@ -50,6 +50,7 @@ public static class Program
         app.MapStreams(server, arena);
         app.MapBattleWebSockets(server);
         app.MapArena(arena);
+        app.MapUi();
 
         var lifecycle = app.Services.GetServices<IHostedService>().OfType<ServerLifecycle>().Single();
         app.Lifetime.ApplicationStopping.Register(lifecycle.BeginShutdown);
