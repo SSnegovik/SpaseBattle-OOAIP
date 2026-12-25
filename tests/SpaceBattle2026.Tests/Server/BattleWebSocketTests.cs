@@ -250,7 +250,7 @@ public sealed class BattleWebSocketTests(ITestOutputHelper output)
             await next(context);
         });
         host.UseWebSockets();
-        host.MapBattleWebSockets(server);
+        host.MapStreams(server, new ArenaService(turnDelayMilliseconds: 0, startDelayMilliseconds: 0)); host.MapBattleWebSockets(server);
         await host.StartAsync();
         return host;
     }

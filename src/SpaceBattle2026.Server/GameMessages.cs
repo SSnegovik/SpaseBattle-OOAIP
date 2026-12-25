@@ -50,3 +50,8 @@ internal readonly record struct OrderCommand(
         _ => CombatOrder.Refuel(playerId, ShipId, TankerShipId, TransferAmount)
     };
 }
+
+
+public sealed record StreamInfo(int GameId, int Step, string Status, int FirstPlayerId, int SecondPlayerId, int? WinnerPlayerId);
+
+public sealed record StreamView(StreamInfo Info, CombatSnapshot Snapshot);

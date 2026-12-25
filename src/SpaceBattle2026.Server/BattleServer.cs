@@ -47,6 +47,18 @@ public sealed class BattleServer : IDisposable
     internal Task<bool> Connect(int gameId, int playerId, ChannelWriter<IServerMessage> output) =>
         dispatcher.Connect(gameId, playerId, output);
 
+    internal bool HasGame(int gameId) => dispatcher.HasGame(gameId);
+
+    internal Task<bool> ConnectViewer(int gameId, ChannelWriter<IServerMessage> output) =>
+        dispatcher.ConnectViewer(gameId, output);
+
+    internal void DisconnectViewer(int gameId, ChannelWriter<IServerMessage> output) =>
+        dispatcher.DisconnectViewer(gameId, output);
+
+    internal StreamInfo[] ListStreams() => dispatcher.ListStreams();
+
+    internal StreamView? FindStream(int gameId) => dispatcher.FindStream(gameId);
+
     internal Task<OrdersReceipt> Receive(AgentOrders message) => dispatcher.Receive(message);
 
     internal void Restore(GameCheckpoint[] saved)
