@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpaceBattle2026 — арена</title>
+<link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">◆</span> SpaceBattle2026</div>
+  <div class="subtitle">Арена космического боя</div>
+  <div id="user-bar" class="user-bar hidden">
+    <span id="user-name" class="user-name"></span>
+    <span id="user-rating" class="pill"></span>
+    <button id="logout" class="ghost" type="button">Выйти</button>
+  </div>
+</header>
+
+<main id="auth-view" class="auth">
+  <div class="panel auth-card">
+    <div class="tabs">
+      <button id="tab-login" class="tab active" type="button">Вход</button>
+      <button id="tab-register" class="tab" type="button">Регистрация</button>
+    </div>
+    <form id="auth-form">
+      <label class="field">Логин
+        <input id="auth-login" required autocomplete="username" placeholder="например, captain">
+      </label>
+      <label class="field">Пароль
+        <input id="auth-password" type="password" required autocomplete="current-password">
+      </label>
+      <button id="auth-submit" type="submit">Войти</button>
+      <p id="auth-error" class="error hidden"></p>
+    </form>
+  </div>
+</main>
+
+<main id="app-view" class="layout hidden">
+  <nav class="tabs nav-tabs">
+    <button class="tab active" data-tab="battle" type="button">Бой</button>
+    <button class="tab" data-tab="code" type="button">Мой код</button>
+    <button class="tab" data-tab="rating" type="button">Рейтинг</button>
+    <button class="tab" data-tab="stream" type="button">Трансляция</button>
+  </nav>
+
+  <section id="tab-battle" class="tab-body">
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Сценарий боя</h2>
+        <div id="scenarios" class="scenario-list"></div>
+        <label class="field">Моя программа
+          <select id="program-select"></select>
+        </label>
+        <button id="start-battle" type="button">Начать бой</button>
+        <button id="cancel-search" class="ghost hidden" type="button">Отменить поиск</button>
+        <p id="battle-error" class="error hidden"></p>
+      </div>
+      <div class="panel">
+        <h2>Поле боя</h2>
+        <div class="arena-head">
+          <div><span class="label">Бой</span> <strong id="battle-id">—</strong></div>
+          <div><span class="label">Шаг</span> <strong id="step">—</strong></div>
+          <div><span class="label">Статус</span> <strong id="status">—</strong></div>
+          <div><span class="label">Победитель</span> <strong id="winner">—</strong></div>
+        </div>
+        <div class="canvas-wrap"><canvas id="field" width="560" height="560"></canvas></div>
+        <p id="replay-state" class="hint">Выберите сценарий и нажмите «Начать бой».</p>
+      </div>
+    </div>
+    <div id="result-panel" class="panel hidden">
+      <h2>Результат боя</h2>
+      <div id="result-summary" class="result-summary"></div>
+      <div id="result-stats" class="stats-grid"></div>
+    </div>
+  </section>
+
+  <section id="tab-code" class="tab-body hidden">
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Загрузить программу</h2>
+        <p class="hint">Программа реализует <code>IPlayerProgram</code> и возвращает приказы для своих кораблей. При допуске выполняется пробный запуск.</p>
+        <textarea id="program-source" spellcheck="false"></textarea>
+        <button id="upload-program" type="button">Загрузить программу</button>
+        <p id="upload-message" class="hint"></p>
+      </div>
+      <div class="panel">
+        <h2>Мои версии</h2>
+        <div id="program-list" class="program-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-rating" class="tab-body hidden">
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Таблица лидеров</h2>
+        <div id="leaderboard"></div>
+      </div>
+      <div class="panel">
+        <h2>История боёв</h2>
+        <div id="history"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-stream" class="tab-body hidden">
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Бои сервера</h2>
+        <ul id="battle-list" class="battle-list"></ul>
+        <p id="no-battles" class="hint hidden">Пока нет доступных боёв.</p>
+      </div>
+      <div class="panel">
+        <h2>Трансляция</h2>
+        <div class="arena-head">
+          <div><span class="label">Бой</span> <strong id="stream-battle-id">—</strong></div>
+          <div><span class="label">Шаг</span> <strong id="stream-step">—</strong></div>
+          <div><span class="label">Статус</span> <strong id="stream-status">—</strong></div>
+        </div>
+        <div class="canvas-wrap"><canvas id="stream-field" width="560" height="560"></canvas></div>
+        <p id="stream-state" class="hint">Поток не подключён.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/ui/app.js"></script>
+</body>
+</html>
