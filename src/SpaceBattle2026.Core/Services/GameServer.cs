@@ -45,7 +45,7 @@ public sealed partial class GameServer
         rulesets.Add(ruleSet.Id, ruleSet);
     }
 
-    public PlayerProfile RegisterPlayer(string login, string password, int initialRating = 1000)
+    public PlayerProfile RegisterPlayer(string login, string password, int initialRating = RatingDefaults.InitialRating)
     {
         if (string.IsNullOrWhiteSpace(login))
             throw new ArgumentException("Login cannot be empty.", nameof(login));

@@ -13,23 +13,23 @@
         "FirstPlayerId": 1,
         "SecondPlayerId": 2,
         "Config": {
-          "Width": 20,
-          "Height": 20,
+          "Width": 16,
+          "Height": 16,
           "InitialVessels": [
             {
               "VesselId": 10,
               "PlayerId": 1,
               "Position": { "X": 2, "Y": 2 },
               "Direction": 0,
-              "Fuel": 10,
+              "Fuel": 20,
               "Missiles": 2
             },
             {
               "VesselId": 20,
               "PlayerId": 2,
-              "Position": { "X": 15, "Y": 12 },
+              "Position": { "X": 14, "Y": 13 },
               "Direction": 3.141592653589793,
-              "Fuel": 10,
+              "Fuel": 20,
               "Missiles": 2
             }
           ]

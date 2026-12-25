@@ -8,6 +8,7 @@ public sealed partial class Combat
     private readonly RotationSettings rotationPlan;
     private readonly Dictionary<int, Vessel> vesselsById = new();
     private readonly List<Missile> projectiles = [];
+    private readonly Dictionary<int, IntVector> movedFrom = new();
     private readonly List<Asteroid> rocks = [];
     private readonly Queue<CombatOrder> orderQueue = new();
     private readonly List<CombatEvent> eventLog = [];
@@ -129,6 +130,7 @@ public sealed partial class Combat
         MoveRocks();
         SpawnRockIfDue();
         MoveProjectiles();
+        movedFrom.Clear();
         HandleHullCollisions();
         EvaluateOutcome();
         return new StepResult(turnNumber, Status, WinnerPlayerId);

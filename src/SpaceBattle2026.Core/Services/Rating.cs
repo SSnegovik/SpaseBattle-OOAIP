@@ -1,5 +1,11 @@
 namespace SpaceBattle2026.Core;
 
+public static class RatingDefaults
+{
+    public const int InitialRating = 1000;
+    public const int MinimumRating = 0;
+}
+
 public interface IRatingFormula
 {
     (int Player1Rating, int Player2Rating) Calculate(
@@ -27,7 +33,7 @@ public sealed class ArenaRating : IRatingFormula
         var expected = ExpectedScore(player1Rating, player2Rating);
         var shift = (int)Math.Round(Scale * (actual - expected) + WinBonus * (actual - 0.5));
 
-        return (Math.Max(0, player1Rating + shift), Math.Max(0, player2Rating - shift));
+        return (Math.Max(RatingDefaults.MinimumRating, player1Rating + shift), Math.Max(RatingDefaults.MinimumRating, player2Rating - shift));
     }
 
     private static double ResolveScore(CombatStatus outcome, int? winnerPlayerId, int player1Id)

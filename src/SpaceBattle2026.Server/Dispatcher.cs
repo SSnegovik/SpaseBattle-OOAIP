@@ -39,6 +39,42 @@ internal sealed class Dispatcher(ServerThread[] workers)
         }
     }
 
+    internal bool HasGame(int gameId)
+    {
+        lock (gate)
+            return games.ContainsKey(gameId);
+    }
+
+    internal Task<bool> ConnectViewer(int gameId, ChannelWriter<IServerMessage> output)
+    {
+        lock (gate)
+        {
+            var route = games[gameId];
+            if (stop is not null || route.Moving)
+                return Task.FromResult(false);
+
+            return route.Worker.Invoke(() => route.Game.ConnectViewer(output), unavailable: false);
+        }
+    }
+
+    internal void DisconnectViewer(int gameId, ChannelWriter<IServerMessage> output)
+    {
+        lock (gate)
+            games[gameId].Game.DisconnectViewer(output);
+    }
+
+    internal StreamInfo[] ListStreams()
+    {
+        lock (gate)
+            return games.Values.Select(route => route.Game.Describe()).ToArray();
+    }
+
+    internal StreamView? FindStream(int gameId)
+    {
+        lock (gate)
+            return games.GetValueOrDefault(gameId)?.Game.View();
+    }
+
     internal Task<OrdersReceipt> Receive(AgentOrders message)
     {
         lock (gate)

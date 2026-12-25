@@ -130,6 +130,12 @@ public sealed partial class GameServer
 
     public IReadOnlyList<MatchResult> GetMatchHistory() => matchHistory.ToArray();
 
+    public RankingRow GetPlayerStats(int playerId)
+    {
+        var player = accounts[playerId];
+        return new RankingRow(player.PlayerId, player.Login, player.Rating, player.Wins, player.Losses, player.Draws);
+    }
+
     public IReadOnlyList<RankingRow> GetLeaderboard() =>
         accounts.Values
             .OrderByDescending(player => player.Rating)
