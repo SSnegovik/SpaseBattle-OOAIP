@@ -1,0 +1,4 @@
+    public {{Type}} {{PropertyName}}
+    {
+        get => scope.Resolve<{{Type}}>("{{Key}}", item);
+    }
