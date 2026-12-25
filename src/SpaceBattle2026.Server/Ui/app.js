@@ -1,20 +1,40 @@
 "use strict";
 
 const SAMPLE_PROGRAM = [
+  "using System;",
   "using System.Collections.Generic;",
   "using System.Linq;",
   "using SpaceBattle2026.Core;",
   "",
-  "public sealed class MyProgram : IPlayerProgram",
+  "public sealed class HunterProgram : IPlayerProgram",
   "{",
   "    public IReadOnlyList<CombatOrder> DecideOrders(int playerId, CombatSnapshot snapshot)",
   "    {",
-  "        var ship = snapshot.Vessels.First(v => v.PlayerId == playerId && v.IsActive);",
-  "        if (ship.Missiles > 0)",
+  "        var ship = snapshot.Vessels",
+  "            .Where(v => v.PlayerId == playerId && v.IsActive)",
+  "            .OrderBy(v => v.VesselId)",
+  "            .First();",
+  "        var target = snapshot.Vessels",
+  "            .Where(v => v.PlayerId != playerId && v.IsActive)",
+  "            .OrderBy(v => Math.Abs(v.Position.X - ship.Position.X) + Math.Abs(v.Position.Y - ship.Position.Y))",
+  "            .FirstOrDefault();",
+  "        if (target is null)",
+  "            return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];",
+  "",
+  "        var dx = target.Position.X - ship.Position.X;",
+  "        var dy = target.Position.Y - ship.Position.Y;",
+  "        var horizontal = ship.Velocity.X != 0;",
+  "        var along = horizontal ? dx : dy;",
+  "        var across = horizontal ? dy : dx;",
+  "        var speed = horizontal ? ship.Velocity.X : ship.Velocity.Y;",
+  "        var toward = along != 0 && Math.Sign(along) == Math.Sign(speed);",
+  "        if (!toward)",
+  "            return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];",
+  "        if (across == 0 && ship.Missiles > 0)",
   "            return [CombatOrder.Fire(playerId, ship.VesselId)];",
   "        return [CombatOrder.Move(playerId, ship.VesselId)];",
   "    }",
-  "}"
+  "}",
 ].join("\n");
 
 const statusNames = { InProgress: "Идёт бой", Won: "Победа", Draw: "Ничья" };
@@ -30,6 +50,9 @@ const state = {
   authMode: "login",
   replay: null,
   replayTimer: null,
+  battleWatchSocket: null,
+  battleWatchTimer: null,
+  battleAbort: null,
   streamSocket: null,
   streamId: null,
   streamTimer: null
@@ -60,11 +83,12 @@ async function api(path, options) {
   return body;
 }
 
-function postJson(path, payload) {
+function postJson(path, payload, signal) {
   return api(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
+    signal: signal
   });
 }
 
@@ -267,23 +291,103 @@ async function startBattle() {
     return;
   }
   el("start-battle").disabled = true;
-  el("replay-state").textContent = "Бой идёт…";
+  el("cancel-search").classList.remove("hidden");
+  el("replay-state").textContent = "Поиск соперника…";
+  el("result-panel").classList.add("hidden");
+  el("battle-id").textContent = "—";
+  el("step").textContent = "—";
+  el("status").textContent = "—";
+  el("winner").textContent = "—";
+  startBattleWatch();
+  const controller = new AbortController();
+  state.battleAbort = controller;
   try {
     const battle = await postJson("/api/battle", {
       token: state.token,
       scenarioId: state.selectedScenario,
       versionId: state.selectedVersion
-    });
+    }, controller.signal);
+    stopBattleWatch();
     showResult(battle);
     startReplay(battle);
     await refreshProfile();
     await loadRating();
   } catch (error) {
-    showBattleError(error.message);
-    el("replay-state").textContent = "Бой не запущен.";
+    stopBattleWatch();
+    if (error.name === "AbortError") {
+      el("replay-state").textContent = "Поиск отменён.";
+    } else {
+      showBattleError(error.message);
+      el("replay-state").textContent = "Бой не запущен.";
+    }
   } finally {
+    if (state.battleAbort === controller) state.battleAbort = null;
+    el("cancel-search").classList.add("hidden");
     el("start-battle").disabled = false;
   }
+}
+
+async function cancelSearch() {
+  const controller = state.battleAbort;
+  if (!controller) return;
+  state.battleAbort = null;
+  controller.abort();
+  stopBattleWatch();
+  try {
+    await postJson("/api/battle/cancel", { token: state.token });
+  } catch (error) {
+  }
+  el("replay-state").textContent = "Поиск отменён.";
+  el("cancel-search").classList.add("hidden");
+  el("start-battle").disabled = false;
+}
+
+function startBattleWatch() {
+  stopBattleWatch();
+  state.battleWatchTimer = setInterval(function () {
+    if (state.battleWatchSocket) return;
+    api("/streams").then(function (items) {
+      const active = items.filter(function (item) { return item.gameId >= 1000; });
+      if (active.length === 0 || state.battleWatchSocket) return;
+      connectBattleWatch(active[0].gameId);
+    }).catch(function () {
+    });
+  }, 150);
+}
+
+function stopBattleWatch() {
+  if (state.battleWatchTimer) {
+    clearInterval(state.battleWatchTimer);
+    state.battleWatchTimer = null;
+  }
+  if (state.battleWatchSocket) {
+    state.battleWatchSocket.onclose = null;
+    state.battleWatchSocket.close();
+    state.battleWatchSocket = null;
+  }
+}
+
+function connectBattleWatch(gameId) {
+  const protocol = location.protocol === "https:" ? "wss://" : "ws://";
+  const socket = new WebSocket(protocol + location.host + "/stream?gameId=" + gameId);
+  state.battleWatchSocket = socket;
+  socket.onopen = function () { el("replay-state").textContent = "Бой идёт…"; };
+  socket.onmessage = function (event) {
+    const message = JSON.parse(event.data);
+    if (message.type !== "battleSnapshot" || state.battleWatchSocket !== socket) return;
+    paintBattleSnapshot(message.snapshot);
+  };
+  socket.onclose = function () {
+    if (state.battleWatchSocket === socket) state.battleWatchSocket = null;
+  };
+}
+
+function paintBattleSnapshot(battleSnapshot) {
+  el("step").textContent = String(battleSnapshot.step);
+  el("status").textContent = statusNames[battleSnapshot.status] || battleSnapshot.status;
+  el("winner").textContent = battleSnapshot.winnerPlayerId === null ? "—" : "Игрок " + battleSnapshot.winnerPlayerId;
+  const first = battleSnapshot.vessels.length > 0 ? battleSnapshot.vessels[0].playerId : 0;
+  paint(el("field"), battleSnapshot, first);
 }
 
 function showResult(battle) {
@@ -319,33 +423,15 @@ function showResult(battle) {
 }
 
 function startReplay(battle) {
-  if (state.replayTimer) clearInterval(state.replayTimer);
-  state.replay = { battle: battle, frames: battle.frames, index: 0 };
+  if (state.replayTimer) {
+    clearInterval(state.replayTimer);
+    state.replayTimer = null;
+  }
   el("battle-id").textContent = "#" + battle.matchId;
-  paintFrame();
-  state.replayTimer = setInterval(function () {
-    if (!state.replay) return;
-    if (state.replay.index < state.replay.frames.length - 1) {
-      state.replay.index += 1;
-      paintFrame();
-    } else {
-      clearInterval(state.replayTimer);
-      state.replayTimer = null;
-      el("replay-state").textContent = battle.finished ? "Бой завершён." : (battle.message || "Бой не завершён.");
-    }
-  }, 450);
-}
-
-function paintFrame() {
-  const replay = state.replay;
-  const frame = replay.frames[replay.index];
-  const snapshot = frame.snapshot;
-  const first = replay.battle.players.length > 0 ? replay.battle.players[0].playerId : 0;
-  el("step").textContent = String(frame.step);
-  el("status").textContent = statusNames[snapshot.status] || snapshot.status;
-  el("winner").textContent = snapshot.winnerPlayerId === null ? "—" : "Игрок " + snapshot.winnerPlayerId;
-  el("replay-state").textContent = "Кадр " + (replay.index + 1) + " из " + replay.frames.length;
-  paint(el("field"), snapshot, first);
+  if (battle.frames.length > 0) {
+    paintBattleSnapshot(battle.frames[battle.frames.length - 1].snapshot);
+  }
+  el("replay-state").textContent = battle.finished ? "Бой завершён." : (battle.message || "Бой не завершён.");
 }
 
 function paint(canvas, snapshot, firstPlayerId) {
@@ -426,14 +512,20 @@ function cellCenter(position, cell, offsetX, offsetY) {
 
 async function refreshStreams() {
   try {
-    const items = await api("/streams");
+    const items = (await api("/streams")).filter(function (item) { return item.gameId >= 1000; });
     const list = el("battle-list");
     list.textContent = "";
     el("no-battles").classList.toggle("hidden", items.length > 0);
+    if (state.streamId === null && items.length > 0) {
+      selectStream(items[0].gameId);
+    } else if (state.streamId !== null && !items.some(function (item) { return item.gameId === state.streamId; })) {
+      el("stream-state").textContent = "Бой завершён";
+    }
     for (const item of items) {
       const li = document.createElement("li");
       li.className = "battle-item" + (item.gameId === state.streamId ? " active" : "");
-      li.textContent = "Бой #" + item.gameId + " · шаг " + item.step + " · " + (statusNames[item.status] || item.status);
+      const name = item.gameId >= 1000 ? "Арена #" + (item.gameId - 1000) : "Бой #" + item.gameId;
+      li.textContent = name + " · шаг " + item.step + " · " + (statusNames[item.status] || item.status);
       li.addEventListener("click", function () { selectStream(item.gameId); });
       list.appendChild(li);
     }
@@ -450,7 +542,7 @@ function selectStream(gameId) {
   }
   state.streamId = gameId;
   const protocol = location.protocol === "https:" ? "wss://" : "ws://";
-  el("stream-battle-id").textContent = "#" + gameId;
+  el("stream-battle-id").textContent = gameId >= 1000 ? "Арена #" + (gameId - 1000) : "Бой #" + gameId;
   el("stream-state").textContent = "Подключение…";
   state.streamSocket = new WebSocket(protocol + location.host + "/stream?gameId=" + gameId);
   state.streamSocket.onopen = function () { el("stream-state").textContent = "В эфире"; };
@@ -462,7 +554,7 @@ function selectStream(gameId) {
     const first = message.snapshot.vessels.length > 0 ? message.snapshot.vessels[0].playerId : 0;
     paint(el("stream-field"), message.snapshot, first);
   };
-  state.streamSocket.onclose = function () { el("stream-state").textContent = "Поток закрыт"; };
+  state.streamSocket.onclose = function () { el("stream-state").textContent = "Бой завершён"; };
   state.streamSocket.onerror = function () { el("stream-state").textContent = "Ошибка потока"; };
 }
 
@@ -476,7 +568,7 @@ function switchTab(name) {
   el("tab-" + name).classList.remove("hidden");
   if (name === "stream") {
     refreshStreams();
-    if (!state.streamTimer) state.streamTimer = setInterval(refreshStreams, 5000);
+    if (!state.streamTimer) state.streamTimer = setInterval(refreshStreams, 1000);
   } else if (state.streamTimer) {
     clearInterval(state.streamTimer);
     state.streamTimer = null;
@@ -490,6 +582,7 @@ function bindEvents() {
   el("logout").addEventListener("click", logout);
   el("upload-program").addEventListener("click", uploadProgram);
   el("start-battle").addEventListener("click", startBattle);
+  el("cancel-search").addEventListener("click", cancelSearch);
   el("program-select").addEventListener("change", function (event) {
     const value = event.target.value;
     state.selectedVersion = value ? Number(value) : null;

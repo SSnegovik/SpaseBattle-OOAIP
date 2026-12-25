@@ -23,8 +23,22 @@ public static class ArenaEndpoints
         endpoints.MapGet("/api/profile", (string token) => Handle(() => arena.Profile(token)));
         endpoints.MapGet("/api/programs", (string token) => Handle(() => arena.Programs(token)));
         endpoints.MapPost("/api/programs", (ProgramRequest request) => Handle(() => arena.Upload(request.Token, request.Source)));
-        endpoints.MapPost("/api/battle", (BattleRequest request) =>
-            Handle(() => arena.Battle(request.Token, request.ScenarioId, request.VersionId)));
+        endpoints.MapPost("/api/battle/cancel", (CancelRequest request) => Handle(() =>
+        {
+            arena.CancelSearch(request.Token);
+            return new { cancelled = true };
+        }));
+        endpoints.MapPost("/api/battle", async (BattleRequest request) =>
+        {
+            try
+            {
+                return Results.Json(await arena.BattleAsync(request.Token, request.ScenarioId, request.VersionId), Json);
+            }
+            catch (Exception error)
+            {
+                return Results.BadRequest(new ArenaError(error.Message));
+            }
+        });
     }
 
     private static IResult Handle(Func<object> action)

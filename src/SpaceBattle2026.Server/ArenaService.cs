@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
 using SpaceBattle2026.Core;
 
 namespace SpaceBattle2026.Server;
@@ -28,74 +30,34 @@ public sealed record ProgramRequest(string Token, string Source);
 
 public sealed record BattleRequest(string Token, string ScenarioId, int VersionId);
 
+public sealed record CancelRequest(string Token);
+
 public sealed class ArenaException(string message) : Exception(message);
 
 public sealed class ArenaService
 {
     public const int DefaultMaxTurns = 60;
+    public const int StreamIdOffset = 1000;
+    public const int DefaultTurnDelayMilliseconds = 350;
+    public const int DefaultStartDelayMilliseconds = 1000;
     private const string Language = RoslynProgramRunner.DefaultLanguage;
-
-    private const string AttackBot = """
-        using System.Collections.Generic;
-        using System.Linq;
-        using SpaceBattle2026.Core;
-
-        public sealed class AttackBot : IPlayerProgram
-        {
-            public IReadOnlyList<CombatOrder> DecideOrders(int playerId, CombatSnapshot snapshot)
-            {
-                var ship = snapshot.Vessels
-                    .Where(v => v.PlayerId == playerId && v.IsActive)
-                    .OrderBy(v => v.VesselId)
-                    .First();
-                var target = snapshot.Vessels
-                    .Where(v => v.PlayerId != playerId && v.IsActive)
-                    .OrderBy(v => System.Math.Abs(v.Position.X - ship.Position.X) + System.Math.Abs(v.Position.Y - ship.Position.Y))
-                    .FirstOrDefault();
-                if (target is null)
-                    return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];
-                var dx = target.Position.X - ship.Position.X;
-                var dy = target.Position.Y - ship.Position.Y;
-                var horizontal = ship.Velocity.X != 0;
-                var along = horizontal ? dx : dy;
-                var across = horizontal ? dy : dx;
-                var speed = horizontal ? ship.Velocity.X : ship.Velocity.Y;
-                var toward = along != 0 && System.Math.Sign(along) == System.Math.Sign(speed);
-                if (!toward)
-                    return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];
-                if (across == 0 && ship.Missiles > 0)
-                    return [CombatOrder.Fire(playerId, ship.VesselId)];
-                return [CombatOrder.Move(playerId, ship.VesselId)];
-            }
-        }
-        """;
-
-    private const string GuardBot = """
-        using System.Collections.Generic;
-        using System.Linq;
-        using SpaceBattle2026.Core;
-
-        public sealed class GuardBot : IPlayerProgram
-        {
-            public IReadOnlyList<CombatOrder> DecideOrders(int playerId, CombatSnapshot snapshot)
-            {
-                var ship = snapshot.Vessels.Where(v => v.PlayerId == playerId && v.IsActive).OrderBy(v => v.VesselId).First();
-                return [CombatOrder.RotateClockwise(playerId, ship.VesselId)];
-            }
-        }
-        """;
 
     private readonly GameServer server = new();
     private readonly int maxTurns;
+    private readonly int turnDelayMilliseconds;
+    private readonly int startDelayMilliseconds;
+    private readonly ConcurrentDictionary<int, ArenaLiveStream> streams = new();
     private readonly object gate = new();
     private readonly Dictionary<string, LoginSession> sessions = new();
     private readonly (ArenaScenario Info, RuleSet Rules)[] scenarios;
-    private readonly (LoginSession Session, int VersionId)[] bots;
-    private int botCursor;
+    private readonly Dictionary<string, List<WaitingPlayer>> waiting = new();
 
-    public ArenaService(int maxTurns = DefaultMaxTurns)
+    public ArenaService(int maxTurns = DefaultMaxTurns, int turnDelayMilliseconds = DefaultTurnDelayMilliseconds,
+        int startDelayMilliseconds = DefaultStartDelayMilliseconds)
     {
         this.maxTurns = maxTurns;
+        this.turnDelayMilliseconds = turnDelayMilliseconds;
+        this.startDelayMilliseconds = startDelayMilliseconds;
         scenarios =
         [
             (new ArenaScenario("duel", "Дуэль", "Стандартное поле 16×16, два корабля напротив друг друга, три хода топлива и два выстрела. Побеждает первый точный выстрел."),
@@ -113,7 +75,7 @@ public sealed class ArenaService
                         new VesselSeed(20, second, new(14, 13), Math.PI, Fuel: 20, Missiles: 1)
                     ]
                 })),
-            (new ArenaScenario("meteors", "Метеоритный пояс", "Стандартное поле 16×16 с летящими метеоритами: уклоняйтесь, стреляйте и не стойте на пути камней."),
+            (new ArenaScenario("meteors", "Метеоритный пояс", "Стандартное поле 16×16 со случайными метеоритами: уклоняйтесь, стреляйте и не стойте на пути камней."),
                 new RuleSet("meteors", "Метеоритный пояс", (first, second) => new CombatSettings
                 {
                     Width = 16,
@@ -122,8 +84,8 @@ public sealed class ArenaService
                     MissileSpeed = 2,
                     MovementFuelCost = 1,
                     MissileAmmoCost = 1,
-                    AsteroidSpawnPeriod = 3,
-                    AsteroidSeeds = [new(new(8, 0), Math.PI / 2), new(new(3, 15), -Math.PI / 2)],
+                    AsteroidSpawnPeriod = 1,
+                    AsteroidSeeds = RandomAsteroidSeeds(),
                     InitialVessels =
                     [
                         new VesselSeed(10, first, new(2, 2), 0d, Fuel: 20, Missiles: 3),
@@ -148,13 +110,6 @@ public sealed class ArenaService
         ];
         foreach (var (_, rules) in scenarios)
             server.RegisterRuleSet(rules);
-
-        var ids = scenarios.Select(item => item.Info.Id).ToArray();
-        bots =
-        [
-            CreateBot("bot-alpha", AttackBot, ids),
-            CreateBot("bot-beta", GuardBot, ids)
-        ];
     }
 
     public ArenaScenario[] Scenarios() => scenarios.Select(item => item.Info).ToArray();
@@ -212,54 +167,132 @@ public sealed class ArenaService
             return server.GetMatchHistory();
     }
 
-    public ArenaBattle Battle(string token, string scenarioId, int versionId)
+    public async Task<ArenaBattle> BattleAsync(string token, string scenarioId, int versionId)
     {
+        WaitingPlayer? partner = null;
+        WaitingPlayer? waiter = null;
+        LoginSession session;
         lock (gate)
         {
-            var session = RequireSession(token);
+            session = RequireSession(token);
             if (!scenarios.Any(item => item.Info.Id == scenarioId))
                 throw new ArenaException("Сценарий не найден.");
 
             server.SelectRules(session, [scenarioId]);
             server.ActivateParticipation(session, versionId);
+            if (!waiting.TryGetValue(scenarioId, out var queue))
+            {
+                queue = [];
+                waiting.Add(scenarioId, queue);
+            }
 
-            var bot = bots[botCursor++ % bots.Length];
+            partner = queue.Find(item => item.Session.PlayerId != session.PlayerId);
+            if (partner is null)
+            {
+                waiter = new WaitingPlayer(session, versionId);
+                queue.Add(waiter);
+            }
+            else
+            {
+                queue.Remove(partner);
+            }
+        }
+
+        if (waiter is not null)
+            return await waiter.Completion.Task;
+
+        ArenaBattle result;
+        lock (gate)
+        {
             try
             {
-                server.ActivateParticipation(bot.Session, bot.VersionId);
-                return RunBattle(FindMatch(session, bot.Session));
+                server.ActivateParticipation(partner!.Session, partner.VersionId);
+                result = RunBattle(FindMatch(partner.Session, session));
             }
             finally
             {
-                server.StopParticipation(bot.Session);
+                server.StopParticipation(partner!.Session);
                 server.StopParticipation(session);
             }
         }
+
+        partner!.Completion.TrySetResult(result);
+        return result;
     }
 
-    private MatchAssignment FindMatch(LoginSession human, LoginSession bot)
+
+    public void CancelSearch(string token)
+    {
+        lock (gate)
+        {
+            var session = RequireSession(token);
+            foreach (var queue in waiting.Values)
+            {
+                for (var index = queue.Count - 1; index >= 0; index--)
+                {
+                    if (queue[index].Session.PlayerId != session.PlayerId)
+                        continue;
+
+                    var waiter = queue[index];
+                    queue.RemoveAt(index);
+                    waiter.Completion.TrySetException(new ArenaException("Поиск отменён."));
+                }
+            }
+
+            server.StopParticipation(session);
+        }
+    }
+
+    private static AsteroidSeed[] RandomAsteroidSeeds()
+    {
+        var seeds = new AsteroidSeed[24];
+        for (var index = 0; index < seeds.Length; index++)
+        {
+            var edge = Random.Shared.Next(16 * 4);
+            seeds[index] = edge switch
+            {
+                < 16 => new AsteroidSeed(new IntVector(edge, 0), Math.PI / 2),
+                < 32 => new AsteroidSeed(new IntVector(edge - 16, 15), -Math.PI / 2),
+                < 48 => new AsteroidSeed(new IntVector(0, edge - 32), 0d),
+                _ => new AsteroidSeed(new IntVector(15, edge - 48), Math.PI)
+            };
+        }
+
+        return seeds;
+    }
+
+    private MatchAssignment FindMatch(LoginSession first, LoginSession second)
     {
         var outcome = server.RunMatchmaking();
         if (outcome.Kind == MatchmakingKind.Assigned)
             return outcome.Combat!;
 
         var proposal = outcome.Proposal!;
-        server.AcceptProposal(bot, proposal.ProposalId);
-        return server.AcceptProposal(human, proposal.ProposalId).Combat!;
+        server.AcceptProposal(first, proposal.ProposalId);
+        return server.AcceptProposal(second, proposal.ProposalId).Combat!;
     }
 
     private ArenaBattle RunBattle(MatchAssignment assigned)
     {
         var matchId = assigned.MatchId;
-        server.StartCombat(matchId);
+        var initial = server.StartCombat(matchId);
+        var live = new ArenaLiveStream(assigned.Player1Id, assigned.Player2Id, StreamIdOffset + matchId, initial);
+        streams[live.StreamId] = live;
         var frames = new List<ArenaBattleFrame>();
-        using var subscription = server.SubscribeToBattle(matchId, new FrameObserver(frames));
+        using var subscription = server.SubscribeToBattle(matchId, new FrameObserver(frames, snapshot => Publish(live, snapshot)));
         frames.Add(new ArenaBattleFrame(subscription.InitialSnapshot.Step, subscription.InitialSnapshot));
+        if (startDelayMilliseconds > 0)
+            Thread.Sleep(startDelayMilliseconds);
 
         for (var turn = 0; turn < maxTurns && server.GetBattle(matchId).State == MatchState.Running; turn++)
+        {
             server.ExecuteCombatTurn(matchId);
+            if (turnDelayMilliseconds > 0 && server.GetBattle(matchId).State == MatchState.Running)
+                Thread.Sleep(turnDelayMilliseconds);
+        }
 
         var finished = server.GetBattle(matchId).State == MatchState.Completed;
+        FinishStream(live);
         return new ArenaBattle(
             matchId,
             finished,
@@ -267,15 +300,6 @@ public sealed class ArenaService
             frames,
             [server.GetPlayer(assigned.Player1Id), server.GetPlayer(assigned.Player2Id)],
             finished ? string.Empty : "Бой не завершён за отведённое число ходов.");
-    }
-
-    private (LoginSession Session, int VersionId) CreateBot(string login, string source, string[] scenarioIds)
-    {
-        server.RegisterPlayer(login, login, 1500);
-        var session = server.Login(login, login);
-        var revision = server.UploadProgram(session, Language, source);
-        server.SelectRules(session, scenarioIds);
-        return (session, revision.VersionId);
     }
 
     private LoginSession RequireSession(string token)
@@ -293,8 +317,95 @@ public sealed class ArenaService
         return new ArenaSession(token, player);
     }
 
-    private sealed class FrameObserver(List<ArenaBattleFrame> frames) : ISpectator
+    internal StreamInfo[] Streams() =>
+        streams.Values
+            .Where(live => live.Current.Snapshot.Status == CombatStatus.InProgress)
+            .Select(live => live.Info())
+            .ToArray();
+
+    internal bool HasStream(int streamId) => streams.ContainsKey(streamId);
+
+    internal bool ConnectViewer(int streamId, ChannelWriter<IServerMessage> output)
     {
-        public void OnUpdate(SpectateUpdate update) => frames.Add(new ArenaBattleFrame(update.Snapshot.Step, update.Snapshot));
+        if (!streams.TryGetValue(streamId, out var live))
+            return false;
+
+        live.Viewers.TryAdd(output, 0);
+        if (output.TryWrite(live.Current))
+        {
+            if (live.Finished)
+                output.TryComplete();
+
+            return true;
+        }
+
+        live.Viewers.TryRemove(output, out _);
+        return false;
+    }
+
+    internal void DisconnectViewer(int streamId, ChannelWriter<IServerMessage> output)
+    {
+        if (streams.TryGetValue(streamId, out var live))
+        {
+            live.Viewers.TryRemove(output, out _);
+            output.TryComplete();
+        }
+    }
+
+    internal StreamView? FindStream(int streamId) =>
+        streams.TryGetValue(streamId, out var live)
+            ? new StreamView(live.Info(), live.Snapshot)
+            : null;
+
+    private static void FinishStream(ArenaLiveStream live)
+    {
+        live.Finished = true;
+        foreach (var viewer in live.Viewers.Keys)
+            viewer.TryComplete();
+
+        live.Viewers.Clear();
+    }
+
+    private static void Publish(ArenaLiveStream live, CombatSnapshot snapshot)
+    {
+        var message = new GameSnapshot(live.StreamId, snapshot.Step, snapshot);
+        live.Current = message;
+        foreach (var viewer in live.Viewers.Keys)
+        {
+            if (viewer.TryWrite(message))
+                continue;
+
+            live.Viewers.TryRemove(viewer, out _);
+            viewer.TryComplete();
+        }
+    }
+
+    private sealed class WaitingPlayer(LoginSession session, int versionId)
+    {
+        public LoginSession Session { get; } = session;
+        public int VersionId { get; } = versionId;
+        public TaskCompletionSource<ArenaBattle> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class ArenaLiveStream(int firstPlayerId, int secondPlayerId, int streamId, CombatSnapshot initial)
+    {
+        public int FirstPlayerId { get; } = firstPlayerId;
+        public int SecondPlayerId { get; } = secondPlayerId;
+        public int StreamId { get; } = streamId;
+        public GameSnapshot Current { get; set; } = new(streamId, initial.Step, initial);
+        public bool Finished { get; set; }
+        public ConcurrentDictionary<ChannelWriter<IServerMessage>, byte> Viewers { get; } = new();
+        public CombatSnapshot Snapshot => Current.Snapshot;
+        public StreamInfo Info() =>
+            new(StreamId, Current.Step, Current.Snapshot.Status.ToString(), FirstPlayerId, SecondPlayerId, Current.Snapshot.WinnerPlayerId);
+    }
+
+    private sealed class FrameObserver(List<ArenaBattleFrame> frames, Action<CombatSnapshot> onSnapshot) : ISpectator
+    {
+        public void OnUpdate(SpectateUpdate update)
+        {
+            frames.Add(new ArenaBattleFrame(update.Snapshot.Step, update.Snapshot));
+            onSnapshot(update.Snapshot);
+        }
     }
 }

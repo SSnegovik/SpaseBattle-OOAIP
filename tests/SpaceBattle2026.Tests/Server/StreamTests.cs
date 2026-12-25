@@ -212,7 +212,7 @@ public sealed class StreamTests
             await next(context);
         });
         host.UseWebSockets();
-        host.MapStreams(server);
+        host.MapStreams(server, new ArenaService(turnDelayMilliseconds: 0, startDelayMilliseconds: 0));
         host.MapBattleWebSockets(server);
         await host.StartAsync();
         return host;
